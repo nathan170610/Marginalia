@@ -4,6 +4,9 @@ Semantic versioning. Dates are YYYY-MM-DD.
 ## 0.6.0 — unreleased
 
 - Mirror view: how you use AI, read from the diary. Kind of message, subjects, rhythm, language, length, dictation, changes of mind, sessions, projects started and finished. Counted locally.
+- Replay: a slider and a play button take the Mirror back to the first day; planets, numbers, insights and portrait follow.
+- Facts that disagree become insights: `mirror_tensions` finds them, Claude explains them by context in `Core/Insights`, and the user is never asked. In the sky, a trembling line settles into a golden star.
+- Portrait: `mirror_portrait_data` and `mirror_save_portrait`, one dated section per run in `Core/Portrait`, compared with the last one.
 - `mirror_label_batch` and `mirror_save_labels`: Claude sorts each message once, in small batches. Only ids and labels are kept, in `.orrery/mirror-cache.json`.
 - `demo/`: Alex, an invented person, to try the app without anyone's real notes (`node demo/serve.mjs`).
 

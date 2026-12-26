@@ -10,8 +10,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { localDay } from "./history";
 import { isJournal } from "./search";
-import { scoreText, TOPICS, type Topic } from "./topics";
-import type { Graph, Note } from "./types";
+import { scoreText, topicOf, TOPICS, type Topic } from "./topics";
+import type { Graph, Note, Orbit } from "./types";
 import { loadVault } from "./vault";
 
 export const TYPES = ["quick", "task", "research", "venting", "planning", "learning"] as const;
@@ -113,6 +113,17 @@ export function projectsOf(notes: Note[], entries: Entry[], to: string): Project
   return out.sort((a, b) => b.messages - a.messages || b.last.localeCompare(a.last));
 }
 
+// ---------- going back in time ----------
+export interface Star { id: string; title: string; orbit: Orbit; topic: Topic; born: string }
+/** The day a note appeared: the oldest date written in it, else the date in its name, else the day its file last changed. */
+export function bornOf(n: Note): string { const own = n.id.match(DATE)?.[0], inside = (n.body.match(DATE) || []).sort()[0], file = localDay(new Date(n.mtime)); return [own, inside].filter((d): d is string => !!d && d <= file).sort()[0] ?? file; }
+/** The newest dated section ("## 2026-03-01") of Core/Portrait that existed on that day. */
+export function portraitAt(notes: Note[], to: string): { day: string; text: string } | null {
+  const n = notes.find(x => x.id === "Core/Portrait"); if (!n) return null; let best: { day: string; text: string } | null = null;
+  for (const part of n.body.split(/^## /m).slice(1)) { const day = /^(20\d\d-[01]\d-[0-3]\d)\b/.exec(part)?.[1]; if (day && day <= to && (!best || day >= best.day)) best = { day, text: part.slice(part.indexOf("\n") + 1).trim() }; }
+  return best;
+}
+
 // ---------- the view ----------
 export interface MirrorView {
   from: string; to: string; since: string; messages: number; days: number; streak: number; best: number;
@@ -123,6 +134,7 @@ export interface MirrorView {
   /** where the user changes course most: rate per 100 messages, only for topics with enough messages */ course: { topic: Topic; messages: number; rate: number }[];
   types: { type: AskType; n: number }[]; topics: { topic: Topic; n: number }[]; labelled: number;
   projects: Project[]; opened: { month: string; started: number; finished: number }[];
+  /** first day of the replay, and what the sky held on day `to` */ first: string; sky: Star[]; portrait: { day: string; text: string } | null;
 }
 const GAP = 30 * 6e4, addDays = (d: string, n: number) => { const x = new Date(d + "T12:00:00"); x.setDate(x.getDate() + n); return localDay(x); };
 const tally = <K extends string>(xs: K[]) => { const m = new Map<K, number>(); for (const x of xs) m.set(x, (m.get(x) || 0) + 1); return [...m].sort((a, b) => b[1] - a[1]); };
@@ -143,7 +155,9 @@ export function mirrorView(root: string, range = 0, now = new Date(), g: Graph =
   const fixes = es.map(e => count(e.text, FIXES)), turns = es.map(e => count(e.text, TURNS)), seen = es.map(e => labels[e.id] ?? { type: guessType(e.text), topic: guessTopic(e) }), sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
   const topics = tally(seen.map(l => l.topic)).map(([topic, n]) => ({ topic, n }));
   const projects = projectsOf(g.notes, es, to), months: string[] = []; for (const p of projects) months.push(p.started.slice(0, 7), ...(p.state === "finished" ? [p.last.slice(0, 7)] : []));
+  const stars = g.notes.filter(n => !isJournal(n)).map(n => ({ id: n.id, title: n.title, orbit: n.orbit, topic: topicOf(n), born: bornOf(n) })).sort((a, b) => a.born.localeCompare(b.born)), first = [stars[0]?.born, all[0]?.day].filter((d): d is string => !!d).sort()[0] ?? to;
   return {
+    first, sky: stars.filter(s => s.born <= to), portrait: portraitAt(g.notes, to),
     from, to, since, messages: es.length, days, streak, best, sessions: { count: sessions.length, perDay: days ? Math.round(sessions.length / days * 10) / 10 : 0, messages: mean(sessions.map(s => s.n)), minutes: Math.round(mean(sessions.map(s => (s.last - s.first) / 6e4))) },
     devices: tally(es.map(e => e.device)).map(([name, n]) => ({ name, n })), hours, daily: daily.slice(-60),
     langs: tally(es.map(e => langOf(e.text))).map(([lang, n]) => ({ lang, n })),

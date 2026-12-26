@@ -6,9 +6,9 @@ import { search } from "./search";
 import { buildBrief } from "./brief";
 import { remember } from "./capture";
 import { stats, wordView } from "./stats";
-import { mirrorView } from "./mirror";
+import { mirrorData, pullsOf } from "./insights";
 
-export const graphPayload = (root: string) => graphView(loadVault(root));
+export const graphPayload = (root: string) => { const g = loadVault(root); return { ...graphView(g), pulls: pullsOf(root, g) }; };
 export const readNote = (root: string, id: string) => noteView(loadVault(root), id);
 export function writeNote(root: string, id: string, body: string) {
   const f = safeNotePath(root, id);
@@ -46,7 +46,7 @@ export function setParent(root: string, id: string, parent: string) {
 }
 export const vaultHealth = (root: string) => healthView(loadVault(root));
 export const api = {
-  graph: graphPayload, note: readNote, write: writeNote, remember, link: linkNotes, create: createNote, health: vaultHealth, parent: setParent, stats, word: wordView, mirror: (root: string, days = 0) => mirrorView(root, days),
+  graph: graphPayload, note: readNote, write: writeNote, remember, link: linkNotes, create: createNote, health: vaultHealth, parent: setParent, stats, word: wordView, mirror: mirrorData,
   search: (root: string, q: string, limit?: number) => search(loadVault(root), q, limit),
   brief: (root: string, budget?: number, topic?: string) => buildBrief(loadVault(root), { budget, topic }),
 };

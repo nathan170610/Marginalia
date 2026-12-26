@@ -27,7 +27,7 @@ export function serve(root: string, uiDir: string, port: number): http.Server {
         if (origin && origin.replace(/^https?:\/\//, "") !== req.headers.host) return send(403, { error: "cross-origin write refused" });
       }
       if (url.pathname === "/api/stats") return send(200, await api.stats(root, Math.max(0, Math.min(3650, Number(url.searchParams.get("days")) || 0))));
-      if (url.pathname === "/api/mirror") return send(200, api.mirror(root, Math.max(0, Math.min(3650, Number(url.searchParams.get("days")) || 0))));
+      if (url.pathname === "/api/mirror") return send(200, api.mirror(root, Math.max(0, Math.min(3650, Number(url.searchParams.get("days")) || 0)), url.searchParams.get("to") || ""));
       if (url.pathname === "/api/word") return send(200, api.word(root, url.searchParams.get("w") || ""));
       if (url.pathname === "/api/health") return send(200, api.health(root));
       if (url.pathname === "/api/create" && req.method === "POST") {

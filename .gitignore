@@ -21,3 +21,4 @@ exports/
 # this computer only
 .wakatime-project
 .claude/settings.local.json
+demo-dist/

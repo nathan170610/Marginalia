@@ -66,7 +66,7 @@ interface Pulse { e: number; t: number; v: number }
 interface Cluster { folder: string; a: number; n: number }
 
 let bodies: Body[] = []; let byId = new Map<string, Body>();
-let edges: { s: Body; t: Body }[] = []; let pulses: Pulse[] = [];
+let edges: { s: Body; t: Body }[] = []; let pulls: { a: Body; b: Body; settled: boolean; /** when it starts to let go */ from: number }[] = []; let pulses: Pulse[] = [];
 let adj = new Map<string, Set<string>>(); let clusters: Cluster[] = []; let glowSet = new Set<string>();
 const phase: Record<Tier, number> = { core: 0, planet: 0, moon: 0, asteroid: 0 };
 var topicOnly = ""; let hover: Body | null = null; let selected: string | null = null; let matches: Set<string> | null = null;
@@ -127,6 +127,8 @@ function layout(data: GraphData, first: boolean) {
   holeId = linked[0] && total(linked[0]) >= 5 ? linked[0].id : ""; hubs = new Set(linked.filter(b => b.id !== holeId).slice(0, 4).map(b => b.id));
   // dense vaults: shrink everything but the best-connected planets so the picture stays legible
   if (bodies.length > 400) for (const b of bodies) if (b.orbit !== "core" && !glowSet.has(b.id)) b.size = Math.max(1.6, b.size * 0.5);
+  // facts that disagree. One that settled in the last 3 days is shown letting go
+  const seenPull = new Map(pulls.map(p => [p.a.id + p.b.id, p])); pulls = (data.pulls ?? []).flatMap(p => { const a = byId.get(p.a), b = byId.get(p.b); if (!a || !b) return []; const was = seenPull.get(p.a + p.b); return [{ a, b, settled: !!p.settled, from: was && was.settled === !!p.settled ? was.from : p.settled && (was || backend.readonly || Date.now() - Date.parse(p.settled) < 4 * 864e5) ? 0 : -1e6 }]; }); // 0: starts when the sky is first seen
   pulses = edges.map((_, i) => ({ e: i, t: Math.random(), v: 0.12 + Math.random() * 0.18 }));
   const cpos = constellation(bodies, edges.map(e => ({ s: e.s.id, t: e.t.id }))); tl = timeline(bodies);
   const npos = neurons(bodies, edges.map(e => ({ s: e.s.id, t: e.t.id }))); spikes = [];
@@ -158,7 +160,7 @@ function ringArc(b: Body, r: number, al: number, a0: number, a1: number) {
 let fade: { img: HTMLCanvasElement; t: number } | null = null; // theme cross-fade
 
 // ---------- views (views.ts): orbit / constellation / timeline morph on the canvas; list is an HTML overlay ----------
-let view: View = VIEWS.some(v => v.v === store.get("orrery.view")) ? store.get("orrery.view") as View : "orbit";
+let view: View = VIEWS.some(v => v.v === store.get("orrery.view")) ? store.get("orrery.view") as View : backend.readonly && backend.mirror ? "mirror" : "orbit";
 let flat: View = view === "list" || isPage(view) ? "orbit" : view; // what the canvas shows
 let vmix = flat === "orbit" ? 0 : 1, vInit = true;
 let tl: ReturnType<typeof timeline> = { pos: new Map(), lanes: [], t0: 0, t1: 1 };
@@ -382,6 +384,14 @@ function paint3D(now: number, dt: number, orb: number, tilt: number, motion: num
     links.push({ p: [e.s.px, e.s.py, mx, my, e.t.px, e.t.py], c1: lighten(e.s.col, hot ? 35 : 0), c2: lighten(e.t.col, hot ? 35 : 0), width: hot || hit ? 1.7 : 1.05,
       alpha: matches ? (hit ? 0.7 : 0.02) : fid ? (hot ? 0.8 : 0.045) : topicOnly ? baseA * Math.max(nodeAlpha(e.s), nodeAlpha(e.t)) : baseA, phase: p.t, pulse: !motion || matches || topicOnly ? 0 : hot ? 1 : fid || heavy ? 0 : 0.6 });
   });
+  for (const p of pulls) {
+    if (!p.a.visible || !p.b.visible) continue; if (!p.from) p.from = now + 2500; const { a, b } = p, len = Math.hypot(b.px - a.px, b.py - a.py) || 1, nx = -(b.py - a.py) / len, ny = (b.px - a.px) / len, hot = fid === a.id || fid === b.id;
+    const k = !p.settled ? 0 : !motion ? 1 : Math.min(1, Math.max(0, (now - p.from) / 4000)), ease = k * k * (3 - 2 * k), al = (matches || topicOnly ? 0.15 : fid && !hot ? 0.15 : 1) * (1 - nmix * 0.6), up = Math.min(60, len * 0.16) * ease;
+    const mx = (a.px + b.px) / 2 + nx * up, my = (a.py + b.py) / 2 + ny * up, gold = [255, 205, 110], hotC = [255, 112, 58], col = hotC.map((v, i) => v + (gold[i] - v) * ease);
+    if (k < 1) for (const w of [0, 1]) { const sway = motion * Math.sin(now / (52 + w * 17) + w * 2) * (9 + 5 * w) * Math.sqrt(zoom) * (1 - ease); links.push({ p: [a.px, a.py, mx + nx * sway, my + ny * sway, b.px, b.py], c1: col, c2: col, width: 1.5, alpha: 0.62 * al * (1 - ease * 0.6), phase: 0, pulse: 0 }); }
+    if (k > 0) { for (const q of [a, b]) links.push({ p: [q.px, q.py, (q.px + mx) / 2 + nx * up * 0.3, (q.py + my) / 2 + ny * up * 0.3, mx, my], c1: q.col, c2: gold, width: 1.2, alpha: 0.5 * al * ease, phase: 0, pulse: 0 });
+      const tw = 1 + 0.12 * Math.sin(now / 700 + a.px * 0) * motion; sparks.push({ x: mx, y: my, r: 15 * Math.sqrt(zoom) * ease * tw, col: gold, alpha: 0.55 * al }, { x: mx, y: my, r: 5 * Math.sqrt(zoom) * ease, col: [255, 244, 214], alpha: al }); }
+  }
   let nerves: GlNerve[] | null = null; const show = Math.min(1, Math.max(0, (nmix - 0.5) * 2.2));
   if (arbor && show > 0) {
     // a cell lights up from its centre outwards; an axon carries the signal from one cell to the other
@@ -796,7 +806,7 @@ $("capture").addEventListener("submit", async e => {
 // ---------- live refresh (Claude writes notes -> they ignite) ----------
 let sig = "";
 async function refresh(first = false) {
-  try { const d = await backend.graph(); const s = d.nodes.map(n => n.id + n.mtime).join("|") + d.edges.length; if (s === sig) return; sig = s; layout(d, first); } catch (e) { console.error(e); }
+  try { const d = await backend.graph(); const s = d.nodes.map(n => n.id + n.mtime).join("|") + d.edges.length + "/" + (d.pulls ?? []).map(p => p.a + p.b + p.settled); if (s === sig) return; sig = s; layout(d, first); } catch (e) { console.error(e); }
 }
 refresh(true).then(() => { if (W) zoom = fitZoom(flat); requestAnimationFrame(frame); });
 // desktop app: the main process watches the vault and pushes changes; polling stays as a slow safety net
@@ -981,6 +991,7 @@ addEventListener("keydown", e => {
   else if (k === "[") go(-1); else if (k === "]") go(1);
   else if (e.key === "Escape" && tourT) toggleTour();
 });
+if (backend.readonly) { document.documentElement.classList.add("readonly"); document.body.insertAdjacentHTML("beforeend", `<div id="demobar">Demo. <b>Alex</b> is an invented person: no real data.</div>`); }
 setView(view);
 
 // ---------- memory health (settings) ----------

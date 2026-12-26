@@ -68,6 +68,14 @@ describe("the mirror", () => {
     expect(v.projects.map(p => [p.id, p.state, p.started, p.messages])).toEqual([["Projects/Space-Game", "active", "2026-01-05", 2], ["Projects/Lamp", "finished", "2026-01-02", 0], ["Projects/Old", "quiet", "2026-01-02", 0]]);
     expect(v.opened).toEqual([{ month: "2026-01", started: 3, finished: 0 }, { month: "2026-02", started: 0, finished: 1 }]);
   });
+  it("replays the sky: a note appears on its oldest date, never after its file changed", () => {
+    write("Projects/A", "# A\n- 2026-02-03: later\n- 2026-01-05: started\n"); write("Inbox/2026-02-01", "- hi"); write("Projects/Plan", "# Plan\n- exam on 2099-01-01\n"); const t = new Date("2026-03-01T12:00:00"); fs.utimesSync(path.join(root, "Projects/Plan.md"), t, t);
+    const at = (d: string) => mirrorView(root, 0, new Date(d + "T12:00:00")).sky.map(s => s.id); expect(at("2026-01-04")).toEqual([]); expect(at("2026-01-10")).toEqual(["Projects/A"]); expect(at("2026-02-10")).toEqual(["Projects/A", "Inbox/2026-02-01"]); expect(at("2026-03-02")).toHaveLength(3); expect(mirrorView(root, 0, now).first).toBe("2026-01-05");
+  });
+  it("shows the portrait that existed that day", () => {
+    write("Core/Portrait", "# Portrait\n\n## 2026-02-01\nBuilds fast.\n\n## 2026-03-01\nPlans more.\n"); const at = (d: string) => mirrorView(root, 0, new Date(d + "T12:00:00")).portrait;
+    expect(at("2026-01-01")).toBeNull(); expect(at("2026-02-15")).toEqual({ day: "2026-02-01", text: "Builds fast." }); expect(at("2026-03-09")!.text).toBe("Plans more.");
+  });
   it("shown for a past day, knows nothing of what came after", () => {
     write("Projects/A", "# Alpha\n- 2026-01-05: started\n- 2026-03-05: finished\n"); diary("2026-03-01", ["08:00 one"]); diary("2026-03-09", ["08:00 two"]);
     const v = mirrorView(root, 0, new Date("2026-03-02T12:00:00")); expect(v.messages).toBe(1); expect(v.projects[0].state).toBe("quiet"); expect(v.to).toBe("2026-03-02");

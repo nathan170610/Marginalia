@@ -1,101 +1,57 @@
-# ✦ Orrery
+# ✦ Orrery Mirror
 
-**Your mind as a living solar system, and a memory Claude can actually use.**
+**An AI that watches how you use AI and tells you who you are.**
 
-Orrery is a local-first, Obsidian-compatible markdown vault with a glowing orbit view and a tiny
-MCP server. The centre is *you* (identity, values, vision). Projects, people and goals orbit as
-planets, supporting notes as moons, loose thoughts as an asteroid belt. Links between notes are
-glowing arcs with light pulsing along them. When Claude learns something durable, it writes it
-back, and a new star ignites.
+**[Open the live demo](https://nathan170610.github.io/Marginalia/)**. It shows Alex, an invented 16-year-old. No real data.
 
-![Orrery](docs/overview.png)
+![Six weeks of Alex, replayed day by day](docs/replay.gif)
 
-## Why it's cheap on tokens
-Claude never reads your whole vault. It calls `get_brief` and gets a **token-budgeted digest** (default ≈1,800 tokens):
+You talk to Claude all day. Orrery keeps your own words in a diary on your computer, and the Mirror reads it. There is no form to fill in and no question to answer.
 
-| Orbit | What the AI sees |
-|---|---|
-| core (identity, values, vision) | full text, capped |
-| planets (projects, people, goals) | one-line summary + neighbours |
-| moons | titles only |
-| asteroids | a count; reachable via `search` |
+- **How you use AI.** When you write, how long, in which language, about what, and how often you change your mind.
+- **What seems to disagree.** You plan every school week, but start your own projects without a plan. Orrery finds pairs like this and Claude explains them by their context. In the sky, a trembling line between two planets settles into a golden star.
+- **A portrait.** A few honest sentences about you, dated, and compared with the last one: "a month ago… now…". No medical or psychological labels.
+- **A replay.** Drag the slider or press play to watch your planets, numbers and portrait change since the first day.
 
-Then `search` (snippets only) and `read_note` (one note + links/backlinks) fetch detail on demand.
-`remember` appends new facts, wikilinked into the graph. A 10,000-note vault costs the same ~1.8k tokens to start a conversation.
+![Two facts that disagree pull at each other; settled ones become a golden star](docs/tension.png)
 
-## Quick start
-Requires Node 20+.
+## Install
+
+You need [Node](https://nodejs.org) 22 or newer.
+
 ```bash
-git clone <this repo> && cd orrery
-npm install --legacy-peer-deps      # works around an npm peer-dependency bug
+git clone https://github.com/nathan170610/Marginalia orrery && cd orrery
+npm install --legacy-peer-deps
 npm run build
-node dist/cli.cjs init              # creates ~/Orrery from the starter template
-node dist/cli.cjs serve             # open http://localhost:4747
+node dist/cli.cjs init      # makes your vault in ~/Orrery
+node dist/cli.cjs serve     # open http://localhost:4747
 ```
-Desktop app: `npm run app` (launch verified under Xvfb: first-run vault creation, IPC, graph render). Installers: `npm run dist` (Windows .exe, macOS .dmg, Linux AppImage/.deb); tagging `v*` builds all three via GitHub Actions. Installer packaging itself is untested.
 
-Use another vault (even an existing Obsidian vault): `ORRERY_VAULT=/path/to/vault` or `--vault`.
+To try it with Alex first: `node demo/serve.mjs`, then open http://localhost:4799.
 
-## Connect Claude (MCP)
-**Desktop app:** ⚙ Settings → **Connect automatically**, then restart Claude Desktop. No Node install is needed.
+**Connect Claude Code**, so it can write the insights and the portrait:
 
-**From source:**
 ```bash
-node dist/cli.cjs mcp-config        # prints the JSON snippet
-```
-Or let Orrery do it: `node dist/cli.cjs setup-claude` shows the change, `--yes` writes it into Claude Desktop's config (other servers kept, old file backed up). For Claude Code: `claude mcp add orrery -- node /abs/path/dist/mcp.cjs` with `ORRERY_VAULT` set.
-Tools, cheapest first:
-- `get_brief`: once per conversation.
-- `recall`: one-call answer within a token budget.
-- `search`
-- `read_note`: can read just one `section=`.
-- `explore`: neighbours, plus unlinked notes that share neighbours, so Claude can connect the dots.
-- `remember`: batched, skips duplicates.
-- `edit_note`: append, or replace one passage.
-- `link_notes`
-- `update_note`
-
-The server also tells Claude how to use them sparingly. A typical lookup costs about half the tokens of search plus read.
-
-### Bring in your Obsidian vault
-Either open it directly (desktop app → first run → **Open existing folder**), or copy it into your Orrery vault:
-```bash
-node dist/cli.cjs import-obsidian ~/path/to/ObsidianVault --dry-run   # preview
-node dist/cli.cjs import-obsidian ~/path/to/ObsidianVault             # copies notes and attachments; never overwrites
+claude mcp add orrery -- node /full/path/to/orrery/dist/mcp.cjs
 ```
 
-### Keep memory tidy
-`orrery review` lists contradictions (e.g. two different cities you "live in") and Inbox items ready to file. `orrery consolidate --yes` files them. Claude can do the same with `review_memory`; it asks you which fact is current instead of guessing.
+**Fill the diary** by adding this to `~/.claude/settings.json`:
 
-### Import your past Claude conversations
-Export your data from Claude (Settings → Privacy → Export data), then:
-```bash
-node dist/cli.cjs import-claude ~/Downloads/claude-export.zip --dry-run   # preview
-node dist/cli.cjs import-claude ~/Downloads/claude-export.zip             # write
+```json
+{ "hooks": { "UserPromptSubmit": [{ "hooks": [{ "type": "command", "command": "node /full/path/to/orrery/dist/cli.cjs journal" }] }] } }
 ```
-Each conversation with durable first-person facts ("I live in…", "I decided…", "My best friend…") becomes a small note in `Conversations/` with those facts, provenance (`source_id`), and links to notes it mentions. Requests, questions and Claude's own replies are ignored; facts already in your vault are dropped; re-running only adds new conversations. Extraction is rule-based (no API key, nothing leaves your machine), so expect to prune a little. Use `--all` to also keep conversations with no facts as asteroids.
 
-To make Claude use it every time, add this to your Claude custom instructions / project instructions / `CLAUDE.md`:
-> At the start of every conversation call `orrery.get_brief`. Use `search` before asking me things you may already know. When I share a durable fact, decision or preference, call `remember` with a one-line note and `[[wikilinks]]` to related notes. Never dump transcripts.
+Then talk to Claude as usual. From time to time, ask it: "sort my diary messages, look at what disagrees, and write my portrait".
 
-## Vault format
-Plain `.md` files. Optional frontmatter: `summary:` (one-liner used in the brief), `orbit: core|planet|moon|asteroid`, `tags: [a, b]`.
-Without `orbit:`, folders decide (`Core/` → core; `Values/ Projects/ People/ Goals/` → planet); everything else is placed by link count. `[[wikilinks]]` become edges.
+## How it works
 
-## Controls
-- **Mouse:** click a body to open it, hover to light up its connections, scroll to zoom, and drag to pan and tilt. Click or drag the minimap to jump.
-- **Keyboard:** `/` search, `Tab` next note, arrow keys go to the nearest note in that direction, `+`/`-` zoom, `0` reset, `?` shows all keys.
-- **Themes:** `T` cycles deep space, aurora and paper. `M` toggles reduced motion, which follows your OS setting by default.
-- **Time-lapse:** `L` or ▶ replays your vault growing. Notes edited in the last 3 days leave comet trails.
-- **Editing:** **Edit** in a note panel opens the editor. Typing `[[` suggests notes to link, and `Ctrl+S` saves to the markdown file.
-- **Capture:** the capture box adds to today's Inbox.
+1. A Claude Code hook saves each message you send in `Journal/`, one plain markdown file per day. Keys and passwords it recognises are hidden.
+2. The app counts what can be counted. This part uses no AI.
+3. Claude does the judging through a small MCP server: it sorts messages by type and topic, explains facts that disagree in `Core/Insights`, and writes the portrait in `Core/Portrait`.
+4. The app draws the result: a WebGL sky where projects, people and goals orbit around you, and the Mirror tab.
 
-## Status & roadmap
-Phases 0-5 are working; see SECURITY.md, CONTRIBUTING.md, CHANGELOG.md (desktop installers for Linux verified; Windows/macOS built by CI) (2,000 notes run at ≥50 fps) (see [docs/BUILD_PROMPT.md](docs/BUILD_PROMPT.md) for the phased plan and ready-to-paste prompts). Not yet done: LLM-quality fact distillation (import is rule-based), packaged-installer testing, embeddings.
+Your notes stay on your computer as files you can read and delete. What Claude reads to write the insights and the portrait goes to Claude, like anything else you tell it.
 
-> This repo was previously a placeholder for an Android reading app ("Marginalia"); it now hosts Orrery.
-
-## Privacy
-Everything stays on your machine. No accounts, no telemetry, no network calls. The server binds to `127.0.0.1`.
+Built with TypeScript, Electron, WebGL2 and the Model Context Protocol, with Claude Code writing most of the code. The rest of Orrery (memory for Claude, search, views, shortcuts) is in the [manual](docs/MANUAL.md).
 
 MIT licensed.

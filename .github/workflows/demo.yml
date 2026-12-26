@@ -1,0 +1,25 @@
+name: Public demo
+# Builds the page from the invented person in demo/ and puts it on the gh-pages branch.
+on:
+  push: { branches: [main, claude/mirror] }
+  workflow_dispatch:
+concurrency: { group: demo, cancel-in-progress: true }
+jobs:
+  demo:
+    runs-on: ubuntu-latest
+    permissions: { contents: write }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm install --legacy-peer-deps --no-audit --no-fund
+        env: { ELECTRON_SKIP_BINARY_DOWNLOAD: "1" }
+      - run: npm run build
+      - run: node demo/build-web.mjs demo-dist
+      - name: Publish
+        working-directory: demo-dist
+        run: |
+          git init -q -b gh-pages
+          git add -A
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -q -m "Demo of ${GITHUB_SHA::7}"
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" gh-pages

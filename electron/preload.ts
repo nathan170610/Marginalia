@@ -7,7 +7,7 @@ contextBridge.exposeInMainWorld("orrery", {
   create: (id: string, body?: string) => ipcRenderer.invoke("create", id, body),
   health: () => ipcRenderer.invoke("health"),
   stats: (days: number) => ipcRenderer.invoke("stats", days),
-  mirror: (days: number) => ipcRenderer.invoke("mirror", days),
+  mirror: (days: number, to?: string) => ipcRenderer.invoke("mirror", days, to),
   word: (w: string) => ipcRenderer.invoke("word", w),
   parent: (id: string, parent: string) => ipcRenderer.invoke("parent", id, parent),
   remember: (text: string, opts?: object) => ipcRenderer.invoke("remember", text, opts),

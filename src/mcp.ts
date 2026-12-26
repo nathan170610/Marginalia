@@ -9,6 +9,7 @@ import { keepVersions } from "./core/history";
 import { changeText, refreshStats } from "./core/stats";
 import { labelBatch, saveLabels, TYPES } from "./core/mirror";
 import { TOPICS } from "./core/topics";
+import { portraitData, saveInsight, savePortrait, SURE, tensionText } from "./core/insights";
 import { fmtHits, fmtNote, recall, explore, editNote, rememberMany, type FactIn } from "./core/memory";
 
 const vault = resolveVault();
@@ -18,7 +19,7 @@ const INSTRUCTIONS = `Orrery is the user's long-term memory. Precise, and cheap 
 Read: call get_brief once per conversation, with topic=. After that recall; read_note only for a whole note or section. Never re-read what is already in context.
 Write with remember, without asking, in one batched call: every decision, preference, plan, person, event and result, with names, numbers, dates, reasons and next step, one self-contained sentence each, [[links]] to related notes. Project facts go to note "Projects/<name>".
 Learn the user with me=: "talk" (how they phrase things and what they mean by it), "want" (what they expect, what annoys them), "work" (what makes a task go better or faster next time). Save one when they correct you, repeat themselves or are clearly pleased. General habits only, never one-off details.
-Fix a note with edit_note. If two facts contradict, ask the user which is current. Never save passwords or keys.`;
+Fix a note with edit_note. If two facts about the user disagree, don't ask: explain them by context (mirror_tensions). Never save passwords or keys.`;
 
 const server = new McpServer({ name: "orrery", version: "0.5.0" }, { instructions: INSTRUCTIONS });
 const text = (t: string) => ({ content: [{ type: "text" as const, text: t }] });
@@ -50,6 +51,13 @@ server.tool("mirror_label_batch", "The user's messages not yet sorted for the Mi
   async ({ limit }) => text(labelBatch(vault, limit)));
 server.tool("mirror_save_labels", "Saves one type and one topic per message id. Each message once.", { labels: z.array(z.object({ id: z.string(), type: z.enum(TYPES), topic: z.enum(TOPICS) })).max(60) },
   async ({ labels }) => { const r = saveLabels(vault, labels); return text(`saved ${r.saved}, skipped ${r.skipped}, ${r.left} left`); });
+
+server.tool("mirror_tensions", "Pairs of facts about the user that seem to disagree. Explain each by its context with mirror_save_insight, without asking the user.", { limit: int(1, 20).describe("default 6") },
+  async ({ limit }) => text(tensionText(vault, limit)));
+server.tool("mirror_save_insight", "Settles one pair: one sentence that explains both facts. No text = they don't really disagree, drop it.", { id: z.string(), text: z.string().optional(), sure: z.enum(SURE).optional() },
+  async ({ id, text: t, sure }) => { const out = saveInsight(vault, id, t, sure); keepVersions(vault); return text(out); });
+server.tool("mirror_portrait_data", "Everything needed to write the user's portrait: this month, the month before, insights, the last portrait.", {}, async () => text(portraitData(vault)));
+server.tool("mirror_save_portrait", "Saves the portrait as today's section of Core/Portrait.", { text: z.string() }, async ({ text: t }) => { const out = savePortrait(vault, t); keepVersions(vault); return text(out); });
 
 const me = z.enum(["talk", "want", "work"]).optional();
 server.tool("remember", "Save facts, one sentence each. note or me applies to every plain string. Repeats are skipped.",
