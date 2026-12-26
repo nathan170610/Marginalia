@@ -62,6 +62,12 @@ describe("journal", () => {
     expect(ownWords("regarde <pasted_content id=1>long</pasted_content>")).toBe("regarde [pasted text]");
     expect(() => journalFromHook(r, "not json")).not.toThrow();
   });
+  it("hides keys in pasted commands and bare UUID keys", () => {
+    expect(ownWords("install.ps1 -ApiKey abc123xyz and go")).toBe("install.ps1 -ApiKey [hidden] and go");
+    expect(ownWords("tool --token abc123 --verbose")).toBe("tool --token [hidden] --verbose");
+    expect(ownWords("voici 01234567-89ab-cdef-0123-456789abcdef merci")).toBe("voici [key hidden] merci");
+    expect(ownWords("the key idea is a token budget")).toBe("the key idea is a token budget");
+  });
   it("is searchable, ranks below facts, and stays out of the brief", () => {
     const r = tmp(); w(r, "Projects/Sea", "# Sea\n- likes sailing in Ostend\n"); journal(r, "sailing sailing sailing in Ostend");
     const g = loadVault(r); expect(search(g, "sailing Ostend")[0].id).toBe("Projects/Sea"); expect(search(g, "sailing").some(h => h.id.startsWith("Journal/"))).toBe(true); expect(buildBrief(g)).not.toContain("sailing sailing");

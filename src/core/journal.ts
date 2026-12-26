@@ -10,6 +10,8 @@ const SECRETS: [RegExp, string][] = [
   [/-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)/g, "[private key hidden]"],
   [/\b(?:sk|pk|rk)[-_][A-Za-z0-9_-]{16,}|\bgh[pousr]_[A-Za-z0-9]{20,}|\bgithub_pat_\w{20,}|\bxox[abprs]-[\w-]{10,}|\bAKIA[A-Z0-9]{16}\b|\bAIza[\w-]{30,}|\beyJ[\w-]{10,}\.[\w-]{10,}\.[\w-]{5,}|\btskey-[\w-]{10,}/g, "[key hidden]"],
   [/((?:password|passwd|passcode|mot de passe|mdp|code pin|pin code|token|secret|api[ _-]?key|clé api)\s*(?:is|est|c'est|:|=)+\s*)\S+/gi, "$1[hidden]"],
+  [/(--?(?:api[_-]?key|key|token|secret|password)\s+)(?!-)\S+/gi, "$1[hidden]"], // pasted commands: -ApiKey xxx
+  [/\b[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\b/gi, "[key hidden]"], // many services use a bare UUID as key
   [/\b(?:\d[ -]?){13,19}\b/g, "[number hidden]"], [/\b[A-Z]{2}\d{2}(?: ?[A-Z0-9]{4}){3,7}\b/g, "[account hidden]"],
 ];
 export const hideSecrets = (s: string) => SECRETS.reduce((t, [re, to]) => t.replace(re, to), s);

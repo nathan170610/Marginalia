@@ -14,7 +14,7 @@ Semantic versioning. Dates are YYYY-MM-DD.
 - Simpler menus: look settings in one place, a guide behind `?`, every view fits phones.
 - Memory: brief about 3x smaller, `recall` ranks single lines and prefers newer decisions, French and English word matching, plain-string facts in `remember`.
 - `Core/How I Work`: how the user talks, what they expect, what makes work go better (`remember` with `me`, `orrery learn`).
-- `orrery journal`: optional Claude Code hook that keeps the user's own messages for zero tokens, secrets hidden.
+- `orrery journal`: optional Claude Code hook that keeps the user's own messages for zero tokens, secrets hidden (also keys inside pasted commands and bare UUID keys).
 - `serve` only answers to localhost and Tailscale names, and accepts writes over HTTPS.
 
 ## 0.4.0 — 2026-11-19
