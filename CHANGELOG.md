@@ -1,7 +1,7 @@
 # Changelog
 Semantic versioning. Dates are YYYY-MM-DD.
 
-## 0.6.0 — unreleased
+## 0.6.0 — 2026-12-26 (prerelease)
 
 - Mirror view: how you use AI, read from the diary. Kind of message, subjects, rhythm, language, length, dictation, changes of mind, sessions, projects started and finished. Counted locally.
 - Replay: a slider and a play button take the Mirror back to the first day; planets, numbers, insights and portrait follow.
