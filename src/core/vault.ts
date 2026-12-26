@@ -1,6 +1,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import type { Graph, Note, Orbit, Edge } from "./types";
+import { gist } from "./text";
+import { isConflict } from "./conflicts";
 
 const IGNORE = new Set([".git", ".obsidian", "node_modules", ".trash", ".orrery"]);
 const FOLDER_ORBIT: Record<string, Orbit> = {
@@ -49,7 +51,7 @@ function walk(dir: string, root: string, out: string[]) {
     if (IGNORE.has(e.name) || e.name.startsWith(".")) continue;
     const p = path.join(dir, e.name);
     if (e.isDirectory()) walk(p, root, out);
-    else if (e.isFile() && e.name.toLowerCase().endsWith(".md")) out.push(p);
+    else if (e.isFile() && e.name.toLowerCase().endsWith(".md") && !isConflict(e.name)) out.push(p);
   }
 }
 
@@ -80,31 +82,25 @@ export function touchUsage(root: string, ids: string[]) {
   try { fs.mkdirSync(path.join(root, ".orrery"), { recursive: true }); fs.writeFileSync(path.join(root, ".orrery", "usage.json"), JSON.stringify(u)); } catch { /* ignore */ }
 }
 
-export function loadVault(root: string): Graph {
-  const files: string[] = [];
-  if (fs.existsSync(root)) walk(root, root, files);
+/** One parsed file, wherever it came from (disk for the app and MCP server, the Obsidian vault API for the plugin). */
+export interface ParsedFile { id: string; meta: Record<string, string>; tags: string[]; body: string; mtime: number }
+
+/** Pure: parsed files -> notes, links and orbits. Shared by every front end so they always agree. */
+export function buildGraph(files: ParsedFile[], usage: Record<string, { n: number; last: number }> = {}): Graph {
   const notes: Note[] = [];
   const byKey = new Map<string, string>(); // lowercased id or title -> id
-  const cache = cacheFor(root); let dirty = false; const live = new Set<string>();
-  for (const f of files) {
-    const id = path.relative(root, f).replace(/\\/g, "/").replace(/\.md$/i, "");
-    const st = fs.statSync(f); const k = `${st.mtimeMs}:${st.size}`; live.add(id);
-    let hit = cache.get(id);
-    if (!hit || hit.k !== k) { hit = { k, ...parseFrontmatter(fs.readFileSync(f, "utf8")) }; cache.set(id, hit); dirty = true; }
-    const { meta, tags, body } = hit;
+  for (const { id, meta, tags, body, mtime } of files) {
     const base = id.split("/").pop()!;
     const title = meta.title || base;
     const first = id.includes("/") ? id.split("/")[0] : "";
     notes.push({
       id, title, folder: first, tags, body, meta, links: [], unresolved: [],
-      summary: meta.summary || summarize(body), mtime: st.mtimeMs, orbit: "asteroid",
+      summary: /^Memories captured on/i.test(meta.summary || "") ? gist({ summary: "", body }, 160) || meta.summary : meta.summary || summarize(body), mtime, orbit: "asteroid",
     });
     byKey.set(id.toLowerCase(), id);
     if (!byKey.has(base.toLowerCase())) byKey.set(base.toLowerCase(), id);
     if (!byKey.has(title.toLowerCase())) byKey.set(title.toLowerCase(), id);
   }
-  for (const id of [...cache.keys()]) if (!live.has(id)) { cache.delete(id); dirty = true; }
-  if (dirty) saveCache(root, cache);
   const edges: Edge[] = [];
   const seen = new Set<string>();
   const degree = new Map<string, number>();
@@ -122,7 +118,6 @@ export function loadVault(root: string): Graph {
       degree.set(t, (degree.get(t) || 0) + 1);
     }
   }
-  const usage = readUsage(root);
   for (const n of notes) {
     const explicit = (n.meta.orbit || "").toLowerCase() as Orbit;
     if (["core", "planet", "moon", "asteroid"].includes(explicit)) { n.orbit = explicit; continue; }
@@ -138,6 +133,22 @@ export function loadVault(root: string): Graph {
   return { notes, edges };
 }
 
+export function loadVault(root: string): Graph {
+  const files: string[] = [];
+  if (fs.existsSync(root)) walk(root, root, files);
+  const parsed: ParsedFile[] = [];
+  const cache = cacheFor(root); let dirty = false; const live = new Set<string>();
+  for (const f of files) {
+    const id = path.relative(root, f).replace(/\\/g, "/").replace(/\.md$/i, "");
+    const st = fs.statSync(f); const k = `${st.mtimeMs}:${st.size}`; live.add(id);
+    let hit = cache.get(id);
+    if (!hit || hit.k !== k) { hit = { k, ...parseFrontmatter(fs.readFileSync(f, "utf8")) }; cache.set(id, hit); dirty = true; }
+    parsed.push({ id, meta: hit.meta, tags: hit.tags, body: hit.body, mtime: st.mtimeMs });
+  }
+  for (const id of [...cache.keys()]) if (!live.has(id)) { cache.delete(id); dirty = true; }
+  if (dirty) saveCache(root, cache);
+  return buildGraph(parsed, readUsage(root));
+}
 export function safeNotePath(root: string, id: string): string {
   const p = path.resolve(root, id + ".md");
   if (!p.startsWith(path.resolve(root) + path.sep)) throw new Error("path escapes vault");

@@ -8,6 +8,7 @@
 <link rel="stylesheet" href="./style.css" />
 </head>
 <body>
+<canvas id="gl" aria-hidden="true"></canvas>
 <canvas id="sky" tabindex="0" aria-label="Your vault as a solar system. Arrow keys move between notes, Enter opens, plus and minus zoom."></canvas>
 <div id="hud">
   <div id="brand">ORRERY <span id="stats"></span></div>
@@ -16,20 +17,21 @@
 </div>
 <div id="views" role="group" aria-label="View"></div>
 <div id="tools">
-  <button id="palbtn" title="Command palette (Ctrl+K)">⌘ Ctrl+K</button>
+  <button id="palbtn" title="Command palette (Ctrl+K)">⌘<span> Ctrl+K</span></button>
   <button id="theme" title="Theme (T)">◐ <span id="themeName">deep space</span></button>
-  <button id="motion" title="Reduced motion (M)" aria-pressed="false">motion: on</button>
-  <button id="help" title="Keyboard shortcuts (?)">?</button>
+  <button id="help" title="What am I looking at? (?)">?</button>
   <button id="gear" title="Settings">⚙</button>
 </div>
 <div id="legend">
-  <button data-tier="core" title="Show or hide"><i data-tier="core"></i>core</button><button data-tier="planet" title="Show or hide"><i data-tier="planet"></i>planet</button><button data-tier="moon" title="Show or hide"><i data-tier="moon"></i>moon</button><button data-tier="asteroid" title="Show or hide"><i data-tier="asteroid"></i>asteroid</button><button id="recent" aria-pressed="false" title="Highlight notes edited in the last 7 days">✧ last 7 days</button><button id="folderchip" hidden></button>
+  <button data-tier="core" title="Show or hide"><i data-tier="core"></i>Core <small>you</small></button><button data-tier="planet" title="Show or hide"><i data-tier="planet"></i>Planets <small>projects, people</small></button><button data-tier="moon" title="Show or hide"><i data-tier="moon"></i>Moons <small>linked notes</small></button><button data-tier="asteroid" title="Show or hide"><i data-tier="asteroid"></i>Asteroids <small>loose notes</small></button><button id="recent" aria-pressed="false" title="Highlight notes edited in the last 7 days">✧ Last 7 days</button><button id="folderchip" hidden></button>
 </div>
+<div id="topics" aria-label="Planet types"></div>
 <div id="listview" hidden>
   <div class="lvbar"><input id="lvq" placeholder="Filter notes…" autocomplete="off" spellcheck="false" /><select id="lvsort" aria-label="Sort"><option value="recent">Recent</option><option value="links">Most linked</option><option value="az">A–Z</option></select><button id="lvclose" title="Back to the sky">✕</button></div>
   <div id="lvchips"></div>
   <div id="lvitems"></div>
 </div>
+<div id="statview" hidden></div>
 <form id="newnote" hidden><input id="nnq" placeholder="New note name…  (use / for folders, e.g. Projects/Idea)  ·  Enter to create, Esc to cancel" autocomplete="off" /></form>
 <div id="lapse">
   <button id="play" title="Replay the vault growing">▶</button>
@@ -41,8 +43,9 @@
 <aside id="panel" hidden>
   <button id="close" aria-label="close">×</button>
   <div id="ptitle"></div><div id="pmeta"></div>
-  <div id="pactions"><button id="edit">Edit</button><button id="pin" aria-pressed="false">☆ Pin</button>
+  <div id="pactions"><button id="edit">Edit</button><button id="ext" hidden title="Open the full note in Obsidian (O)">Open in Obsidian</button><button id="pin" aria-pressed="false">☆ Pin</button>
     <span id="reader"><button id="rsm" title="Smaller text">A−</button><button id="rlg" title="Bigger text">A+</button><button id="rfont">Serif</button><button id="rwide" title="Panel width (W)">Wide</button><button id="rfocus" aria-pressed="false" title="Dim the sky while reading">Focus</button></span></div>
+  <div id="pfamily" class="dim" hidden><label>Turns around <select id="pparent"></select></label> <span id="pkids"></span></div>
   <div id="ptoc"></div>
   <div id="pbody"></div>
   <div id="editor" hidden>
@@ -55,32 +58,52 @@
 <aside id="settings" hidden>
   <button class="x" id="sclose" aria-label="close">×</button>
   <h3>Settings</h3>
+  <h4>Look</h4>
+  <div id="swatches"></div>
+  <div class="row"><button id="motion" class="sw" title="M">Motion</button><button id="fxbtn" class="sw" title="X">3D graphics</button><button id="dofbtn" class="sw" title="D">Depth of field</button></div>
   <h4>Memory health</h4>
   <div id="shealth" class="dim">Loading…</div>
   <h4>Vault</h4>
   <div id="svault" class="mono"></div>
   <div class="row desk"><button id="schange">Change vault…</button><button id="sopen">Open folder</button></div>
+  <div class="claude-setup">
   <h4>Connect Claude Desktop</h4>
   <p class="dim">Gives Claude the memory tools (brief, recall, explore, remember…). It reads only what it needs, so it stays cheap on tokens.</p>
   <div class="row desk"><button id="sclaude">Connect automatically</button><span id="sclaudest" class="dim"></span></div>
   <p class="dim web">From a terminal: <code>orrery setup-claude --yes</code>, or paste this into <span id="scfg" class="mono"></span>:</p>
   <p class="dim desk">Or paste this into <span id="scfg2" class="mono"></span>:</p>
   <pre id="ssnippet"></pre><button id="scopy">Copy</button>
+  </div>
   <p class="dim desk" id="shot"></p>
 </aside>
 <div id="keys" hidden>
-  <b>Keys</b>
+  <button class="x" id="kclose" aria-label="close">×</button>
+  <h3>What am I looking at?</h3>
+  <ul class="guide">
+    <li><i class="g-sun"></i><span><b>Center</b> you: who you are, your values</span></li>
+    <li><i class="g-planet"></i><span><b>Planet</b> a project, a person or a goal</span></li>
+    <li><i class="g-moon"></i><span><b>Moon</b> a note linked to others. <b>Asteroid</b> a loose one</span></li>
+    <li><i class="g-planet"></i><span><b>Small ones around a planet</b> smaller ideas that belong to that big one. Open a note to change what it turns around</span></li>
+    <li><i class="g-hole"></i><span><b>Black hole</b> your most linked note. <b>Rings</b> the next ones</span></li>
+    <li><i class="g-tail"></i><span><b>Comet tail</b> changed in the last 3 days</span></li>
+    <li><i class="g-cloud"></i><span><b>Colour and surface</b> what the note is about: school, games, apps… Click a type at the bottom left to see only those</span></li>
+  </ul>
+  <p class="dim"><b>Neurons</b> shows the same notes as a brain: the big cell is the note, each main branch a section, each tiny tip a line. Click a tip to jump to that exact line. Smaller notes sit next to the big one they belong to. Signals run along your links. Zoom in to see more.</p>
+  <p class="dim"><b>Stats</b> counts what you ask Claude and what your memory holds, and shows how it changes.</p>
+  <p class="dim">Click a planet to read it. Drag to move, scroll to zoom. <kbd>Ctrl</kbd>+<kbd>K</kbd> finds everything else.</p>
+  <details><summary>All keyboard shortcuts</summary>
   <div><kbd>/</kbd> search · <kbd>Esc</kbd> clear</div>
   <div><kbd>←↑→↓</kbd> pan, or jump to the nearest note that way when one is open</div>
   <div><kbd>Tab</kbd> next note · <kbd>Enter</kbd> open hovered</div>
   <div><kbd>+</kbd>/<kbd>-</kbd> zoom · <kbd>0</kbd> reset view</div>
   <div><kbd>T</kbd> theme · <kbd>M</kbd> motion · <kbd>L</kbd> replay growth</div>
   <div><kbd>Ctrl</kbd>+<kbd>K</kbd> command palette · <kbd>Ctrl</kbd>+<kbd>N</kbd> / <kbd>N</kbd> new note</div>
-  <div><kbd>V</kbd> next view (orbit, constellation, timeline, list)</div>
+  <div><kbd>V</kbd> next view (orbit, neurons, constellation, timeline, list, stats)</div>
   <div>Right-drag or <kbd>Shift</kbd>+drag: tilt and spin · double-click: reset</div>
-  <div><kbd>F</kbd> follow note · <kbd>D</kbd> depth of field · <kbd>X</kbd> textures</div>
+  <div><kbd>F</kbd> follow note · <kbd>D</kbd> depth of field · <kbd>X</kbd> 3D graphics</div>
   <div><kbd>R</kbd> random note · <kbd>P</kbd> tour · <kbd>Z</kbd> zen · <kbd>W</kbd> panel width</div>
   <div><kbd>[</kbd>/<kbd>]</kbd> or <kbd>Alt</kbd>+<kbd>←→</kbd> back / forward</div>
+  </details>
 </div>
 <script type="module" src="./main.ts"></script>
 </body>

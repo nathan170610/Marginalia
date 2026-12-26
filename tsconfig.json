@@ -4,5 +4,5 @@
     "strict": true, "esModuleInterop": true, "skipLibCheck": true,
     "lib": ["ES2022", "DOM"], "types": ["node"], "noEmit": true
   },
-  "include": ["src", "electron", "test"]
+  "include": ["src", "obsidian","electron", "test"]
 }

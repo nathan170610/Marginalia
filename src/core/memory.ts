@@ -4,13 +4,14 @@
  */
 import fs from "node:fs";
 import type { Graph, Note, SearchHit } from "./types";
-import { search } from "./search";
+import { isJournal, rank, rarity } from "./search";
+import { excerpt, gist, isBlank, keywords, overlap, plain, words } from "./text";
+import { learn, PROFILE_ID, type ProfileKey } from "./profile";
 import { estimateTokens } from "./brief";
 import { safeNotePath } from "./vault";
 import { norm } from "./ingest";
 import { remember } from "./capture";
 
-const tok = (s: string) => s.toLowerCase().match(/[\p{L}\p{N}]+/gu) || [];
 const byId = (g: Graph) => new Map(g.notes.map(n => [n.id, n]));
 const neighbours = (g: Graph, id: string) => {
   const out = new Set<string>();
@@ -18,10 +19,10 @@ const neighbours = (g: Graph, id: string) => {
   return out;
 };
 
-/** `id (orbit) — snippet` one per line: ~3x fewer tokens than pretty JSON. */
+/** `id: snippet` one per line: ~3x fewer tokens than pretty JSON. */
 export function fmtHits(hits: SearchHit[]): string {
   if (!hits.length) return "no matches";
-  return hits.map(h => `${h.id} (${h.orbit}) — ${h.snippet}`).join("\n");
+  return hits.map(h => `${h.id}: ${h.snippet}`).join("\n");
 }
 
 /** A note as compact text. `section` returns only that heading's block; `maxChars` truncates. */
@@ -42,23 +43,37 @@ export function fmtNote(g: Graph, id: string, opts: { section?: string; maxChars
 }
 
 /**
- * One-call answer: ranked notes, and from each only the lines that match the query,
- * plus one-hop neighbours as titles. Stays inside `budget` tokens.
+ * One-call answer. Every line of the vault competes: rare query words weigh most, then the note's own rank, then how
+ * recent the line is. The best lines come back grouped by note, near-repeats dropped, inside `budget` tokens.
  */
-export function recall(g: Graph, query: string, budget = 700): string {
-  const q = new Set(tok(query)); const hits = search(g, query, 8); const map = byId(g);
-  if (!hits.length) return "no matches";
-  const out: string[] = []; const used = () => estimateTokens(out.join("\n"));
-  for (const h of hits) {
-    const n = map.get(h.id)!;
-    const lines = n.body.split("\n").map(l => l.trim()).filter(l => l && !/^#\s/.test(l));
-    const scored = lines.map(l => ({ l, s: tok(l).filter(w => q.has(w)).length })).filter(x => x.s > 0).sort((a, b) => b.s - a.s).slice(0, 3).map(x => x.l);
-    const nb = [...neighbours(g, n.id)].slice(0, 5).map(i => map.get(i)?.title ?? i);
-    const block = [`## ${n.title} [${n.id}]${n.summary ? " — " + n.summary : ""}`, ...(scored.length ? scored : [n.summary || lines[0] || ""]).map(l => "  " + l.slice(0, 220)), nb.length ? `  ↔ ${nb.join(", ")}` : ""].filter(Boolean).join("\n");
-    if (used() + estimateTokens(block) > budget) { if (out.length) break; out.push(block.slice(0, budget * 4)); break; }
-    out.push(block);
+export function recall(g: Graph, query: string, budget = 450): string {
+  const q = keywords(query), found = rank(g, query); if (!found.length) return "no matches";
+  // the diary is a last resort: opened only when no real note matches, and then for two lines at most
+  const facts = found.filter(r => !isJournal(r.n)), diary = !facts.length, ranked = (diary ? found : facts).slice(0, 14);
+  const idf = rarity(g, q), top = ranked[0].score, all: { n: Note; l: string; s: number }[] = [];
+  for (const { n, score } of ranked) {
+    const lines = n.body.split("\n").filter(l => l.trim() && !/^#/.test(l) && !isBlank(l)).map(plain);
+    const title = new Set(words(n.title)); let any = false;
+    lines.forEach((l, i) => {
+      const w = new Set(words(l)); let s = 0; for (const x of q) if (w.has(x)) s += idf.get(x)!; if (!s) return; any = true;
+      for (const x of q) if (!w.has(x) && title.has(x)) s += idf.get(x)! * 0.5; // the note is about it even when the line doesn't repeat it
+      all.push({ n, l, s: s * (0.45 + 0.55 * score / top) * (0.7 + 0.6 * (i + 1) / lines.length) }); // later lines are newer: a new decision beats the one it replaced
+    });
+    if (!any) all.push({ n, l: gist(n, 200), s: 0.3 * score / top });
   }
-  return out.join("\n");
+  all.sort((a, b) => b.s - a.s); const floor = all[0].s * 0.42, kept: typeof all = []; let used = 0;
+  for (const c of all) {
+    if (c.s < floor || kept.length >= (diary ? 2 : 12)) break; const l = excerpt(c.l, q, 260);
+    if (kept.some(k => overlap(k.l, l) > 0.6)) continue;
+    const cost = estimateTokens(l + "\n- ") + (kept.some(k => k.n === c.n) ? 0 : estimateTokens(`## [${c.n.id}]\n`));
+    if (used + cost > budget) { if (!kept.length) kept.push({ ...c, l: l.slice(0, budget * 4 - c.n.id.length - 12) }); continue; }
+    kept.push({ ...c, l }); used += cost;
+  }
+  // where the main note stands today, in case the matching lines are older than that
+  const main = all[0].n, now = isJournal(main) ? "" : plain(main.body.split("\n").filter(l => /^\s*[-*]\s/.test(l) && !isBlank(l)).pop() || ""), latest = "latest: " + excerpt(now, q, 200);
+  if (now && !kept.some(k => k.l.slice(0, 60) === now.slice(0, 60) || overlap(k.l, now) > 0.6) && used + estimateTokens(latest + "\n- ") <= budget) kept.push({ n: main, l: latest, s: 0 });
+  const order = [...new Set(kept.map(k => k.n))];
+  return order.map(n => `## [${n.id}]\n` + kept.filter(k => k.n === n).map(k => "- " + k.l).join("\n")).join("\n");
 }
 
 /**
@@ -69,8 +84,8 @@ export function explore(g: Graph, id: string, budget = 600): string {
   const map = byId(g); const n = map.get(id);
   if (!n) throw new Error(`no such note: ${id}`);
   const nb = neighbours(g, id);
-  const line = (x: Note) => `- ${x.title} [${x.id}] (${x.orbit})${x.summary ? " — " + x.summary.slice(0, 120) : ""}`;
-  const out = [`# ${n.title} [${n.id}] — ${n.summary || ""}`, `## Connected (${nb.size})`];
+  const line = (x: Note) => `- ${x.title} [${x.id}] (${x.orbit})${": " + gist(x, 90)}`;
+  const out = [`# ${n.id}: ${gist(n)}`, `## Connected (${nb.size})`];
   const ranked = [...nb].map(i => map.get(i)).filter((x): x is Note => !!x).sort((a, b) => ["core", "planet", "moon", "asteroid"].indexOf(a.orbit) - ["core", "planet", "moon", "asteroid"].indexOf(b.orbit));
   for (const x of ranked) { if (estimateTokens(out.join("\n")) > budget * 0.7) { out.push(`- …+${ranked.length - out.length + 2} more`); break; } out.push(line(x)); }
   const shared = new Map<string, number>();
@@ -96,14 +111,18 @@ export function editNote(root: string, id: string, op: { append?: string; replac
   return `updated ${id}`;
 }
 
-/** Save several facts in one call; facts already present anywhere in the vault are skipped. */
-export function rememberMany(root: string, g: Graph, facts: { text: string; links?: string[]; note?: string }[]): string {
-  const known = new Set<string>();
-  for (const n of g.notes) for (const l of n.body.split("\n")) { const t = norm(l.replace(/^\s*-\s*(\d\d:\d\d\s+)?/, "").replace(/\[\[[^\]]*\]\]/g, "")); if (t) known.add(t); }
+export interface FactIn { text: string; links?: string[]; note?: string; me?: ProfileKey }
+/** Save several facts in one call. Facts the vault already holds are skipped, also when worded slightly differently in the same note. */
+export function rememberMany(root: string, g: Graph, facts: FactIn[]): string {
+  const known = new Set<string>(), byNote = new Map<string, string[]>();
+  for (const n of g.notes) { if (isJournal(n)) continue; const ls: string[] = []; for (const l of n.body.split("\n")) { const p = plain(l).replace(/\[\[[^\]]*\]\]/g, ""), t = norm(p); if (t) { known.add(t); ls.push(p); } } byNote.set(n.id, ls); }
   const saved: string[] = []; let skipped = 0;
   for (const f of facts) {
-    const k = norm(f.text.replace(/\[\[[^\]]*\]\]/g, ""));
-    if (!k || known.has(k)) { skipped++; continue; }
+    if (f.me) { const r = learn(root, f.me, f.text); if (r === "known") skipped++; else saved.push(PROFILE_ID); continue; }
+    const p = f.text.replace(/\[\[[^\]]*\]\]/g, ""), k = norm(p), nums = (s: string) => (s.match(/\d+/g) || []).join();
+    // same words but another number or date is news, not a repeat
+    const near = f.note ? (byNote.get(f.note) ?? []).some(l => overlap(l, p) > 0.85 && nums(l) === nums(p)) : false;
+    if (!k || known.has(k) || near) { skipped++; continue; }
     known.add(k); saved.push(remember(root, f.text, { links: f.links, note: f.note }).id);
   }
   return `saved ${saved.length}${saved.length ? " → " + [...new Set(saved)].join(", ") : ""}${skipped ? `; ${skipped} already known` : ""}`;

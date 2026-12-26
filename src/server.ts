@@ -9,6 +9,8 @@ const MIME: Record<string, string> = { ".html": "text/html", ".js": "text/javasc
 export function serve(root: string, uiDir: string, port: number): http.Server {
   const server = http.createServer(async (req, res) => {
     try {
+      // only this computer's own names and the private Tailscale address: stops a website from posing as Orrery (DNS rebinding)
+      if (!/^(localhost|127\.0\.0\.1|\[::1\]|[\w.-]+\.ts\.net)(:\d+)?$/i.test(req.headers.host || "")) { res.writeHead(403); return void res.end("unknown host"); }
       const url = new URL(req.url || "/", "http://localhost");
       const send = (code: number, body: unknown | Buffer, type = "application/json") => {
         res.writeHead(code, { "content-type": type, "cache-control": "no-store" });
@@ -22,8 +24,10 @@ export function serve(root: string, uiDir: string, port: number): http.Server {
       if (req.method === "POST") {
         // Only the Orrery page itself may write: block cross-site POSTs from other websites.
         const origin = req.headers.origin;
-        if (origin && origin !== `http://${req.headers.host}`) return send(403, { error: "cross-origin write refused" });
+        if (origin && origin.replace(/^https?:\/\//, "") !== req.headers.host) return send(403, { error: "cross-origin write refused" });
       }
+      if (url.pathname === "/api/stats") return send(200, await api.stats(root, Math.max(0, Math.min(3650, Number(url.searchParams.get("days")) || 0))));
+      if (url.pathname === "/api/word") return send(200, api.word(root, url.searchParams.get("w") || ""));
       if (url.pathname === "/api/health") return send(200, api.health(root));
       if (url.pathname === "/api/create" && req.method === "POST") {
         let b = ""; for await (const c of req) b += c;
@@ -34,6 +38,10 @@ export function serve(root: string, uiDir: string, port: number): http.Server {
         let b = ""; for await (const c of req) b += c;
         const j = JSON.parse(b);
         return send(200, api.write(root, String(j.id || ""), String(j.body ?? "")));
+      }
+      if (url.pathname === "/api/parent" && req.method === "POST") {
+        let b = ""; for await (const c of req) b += c;
+        const j = JSON.parse(b); return send(200, api.parent(root, String(j.id || ""), String(j.parent ?? "")));
       }
       if (url.pathname === "/api/remember" && req.method === "POST") {
         let b = ""; for await (const c of req) b += c;

@@ -89,6 +89,9 @@ else {
     ipcMain.handle("write", (_e, id: string, body: string) => api.write(vault, id, body));
     ipcMain.handle("create", (_e, id: string, body?: string) => api.create(vault, id, body));
     ipcMain.handle("health", () => api.health(vault));
+    ipcMain.handle("stats", (_e, days: number) => api.stats(vault, days));
+    ipcMain.handle("word", (_e, w: string) => api.word(vault, w));
+    ipcMain.handle("parent", (_e, id: string, parent: string) => api.parent(vault, id, parent));
     ipcMain.handle("remember", (_e, text: string, opts) => api.remember(vault, text, opts));
     ipcMain.handle("settings", () => {
       const m = mcpRuntime();

@@ -2,8 +2,9 @@ import fs from "node:fs";
 import path from "node:path";
 import { safeNotePath } from "./vault";
 
-const today = () => new Date().toISOString().slice(0, 10);
-const hhmm = () => new Date().toISOString().slice(11, 16);
+const local = () => { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString(); };
+const today = () => local().slice(0, 10);
+const hhmm = () => local().slice(11, 16);
 
 /** Append a memory. Goes to a daily Inbox note unless `note` is given. Wikilinks in text become graph edges. */
 export function remember(root: string, text: string, opts: { note?: string; links?: string[] } = {}): { id: string } {

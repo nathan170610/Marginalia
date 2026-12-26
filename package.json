@@ -1,6 +1,6 @@
 {
   "name": "orrery",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "A living solar system of your mind: an Obsidian-compatible markdown vault with a beautiful orbit view and a token-efficient memory bridge for Claude (MCP).",
   "license": "MIT",
   "private": true,
@@ -17,7 +17,8 @@
     "app": "npm run build && electron .",
     "dist": "npm run build && electron-builder",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "obsidian": "node scripts/build-obsidian.mjs"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",
@@ -29,6 +30,7 @@
     "electron": "^45.4.1",
     "electron-builder": "^26.0.0",
     "esbuild": "^0.28.0",
+    "obsidian": "^1.16.0",
     "typescript": "^5.6.0",
     "vite": "^8.0.0",
     "vitest": "^4.0.0"
