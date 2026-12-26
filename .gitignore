@@ -4,3 +4,20 @@ release
 *.log
 .DS_Store
 exports/
+
+# never commit a real vault: notes, diary, counts, old versions, caches
+/Journal/
+/Inbox/
+/Core/
+/People/
+/Projects/
+/Goals/
+/Values/
+.stats/
+.history/
+.orrery/
+.stversions/
+
+# this computer only
+.wakatime-project
+.claude/settings.local.json
