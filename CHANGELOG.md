@@ -1,6 +1,12 @@
 # Changelog
 Semantic versioning. Dates are YYYY-MM-DD.
 
+## 0.6.0 — unreleased
+
+- Mirror view: how you use AI, read from the diary. Kind of message, subjects, rhythm, language, length, dictation, changes of mind, sessions, projects started and finished. Counted locally.
+- `mirror_label_batch` and `mirror_save_labels`: Claude sorts each message once, in small batches. Only ids and labels are kept, in `.orrery/mirror-cache.json`.
+- `demo/`: Alex, an invented person, to try the app without anyone's real notes (`node demo/serve.mjs`).
+
 ## 0.5.0 — unreleased
 
 - Stats view: conversations by subject, kinds of request, activity, words, memory quality and change over time, compared with the period before. Counted locally in `.stats/`, zero tokens. The brief is in `docs/STATS_PROMPT.md`.

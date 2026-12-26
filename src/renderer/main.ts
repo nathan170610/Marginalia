@@ -6,6 +6,7 @@ import { createPalette, Cmd } from "./palette";
 import { growArbor, Arbor } from "./arbor";
 import { linesOf } from "../core/topics";
 import { createStats } from "./stats";
+import { createMirror } from "./mirror";
 import { createSky, GlBody, GlNerve, GlCloud, GlLink, GlSpark, HOLE, NEURON, PLANET, ROCK, STAR, SUN } from "./gl";
 
 const cv = document.getElementById("sky") as HTMLCanvasElement;
@@ -15,7 +16,9 @@ const sky3d = createSky(glcv); // null without WebGL2: the 2D drawing below take
 const mm = document.getElementById("minimap") as HTMLCanvasElement;
 const mctx = mm.getContext("2d")!;
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
-const VIEWS = ALL_VIEWS.filter(v => v.v !== "stats" || backend.stats);
+const VIEWS = ALL_VIEWS.filter(v => v.v === "stats" ? backend.stats : v.v === "mirror" ? backend.mirror : true);
+/** Views that are a page over the sky: nothing is drawn behind them. */
+const isPage = (v: View) => v === "stats" || v === "mirror";
 type Tier = "core" | "planet" | "moon" | "asteroid";
 type RGB = number[];
 
@@ -156,7 +159,7 @@ let fade: { img: HTMLCanvasElement; t: number } | null = null; // theme cross-fa
 
 // ---------- views (views.ts): orbit / constellation / timeline morph on the canvas; list is an HTML overlay ----------
 let view: View = VIEWS.some(v => v.v === store.get("orrery.view")) ? store.get("orrery.view") as View : "orbit";
-let flat: View = view === "list" || view === "stats" ? "orbit" : view; // what the canvas shows
+let flat: View = view === "list" || isPage(view) ? "orbit" : view; // what the canvas shows
 let vmix = flat === "orbit" ? 0 : 1, vInit = true;
 let tl: ReturnType<typeof timeline> = { pos: new Map(), lanes: [], t0: 0, t1: 1 };
 const viewPos = (b: Body): [number, number] => flat === "constellation" ? [b.cx, b.cy] : flat === "timeline" ? [b.tx, b.ty] : flat === "neurons" ? [b.nx, b.ny] : [b.x, b.y];
@@ -214,7 +217,7 @@ function project(b: Body, ang: number, tilt: number) {
 
 let last = performance.now(), fps = 60, frameN = 0;
 function frame(now: number) {
-  if (view === "stats") { setTimeout(() => requestAnimationFrame(frame), 200); last = now; return; } // the page covers the sky: draw nothing
+  if (isPage(view)) { setTimeout(() => requestAnimationFrame(frame), 200); last = now; return; } // the page covers the sky: draw nothing
   if (!W || !H) { setTimeout(() => requestAnimationFrame(frame), 300); return; } // hidden tab in Obsidian: draw nothing
   const dt = Math.min(0.05, (now - last) / 1000); last = now; fps += (1 / Math.max(dt, 1e-3) - fps) * 0.05; frameN++;
   const motion = reduced ? 0 : 1;
@@ -632,7 +635,7 @@ function jump(dx: number, dy: number) {
 const tabOrder = () => bodies.filter(b => b.visible).sort((a, b) => TIERS.indexOf(a.orbit) - TIERS.indexOf(b.orbit) || a.title.localeCompare(b.title));
 addEventListener("keydown", e => {
   const typing = /INPUT|TEXTAREA/.test((e.target as HTMLElement).tagName);
-  if (e.key === "Escape") { tipEl.style.display = "none"; if (view === "stats" && $("panel").hidden && !typing) { setView(flat); return; } $<HTMLInputElement>("q").value = ""; matches = null; $("results").innerHTML = ""; $("keys").hidden = true; if (!editing) closePanel(); (document.activeElement as HTMLElement)?.blur(); return; }
+  if (e.key === "Escape") { tipEl.style.display = "none"; if (isPage(view) && $("panel").hidden && !typing) { setView(flat); return; } $<HTMLInputElement>("q").value = ""; matches = null; $("results").innerHTML = ""; $("keys").hidden = true; if (!editing) closePanel(); (document.activeElement as HTMLElement)?.blur(); return; }
   if (typing) return;
   const k = e.key;
   if (k === "/") { e.preventDefault(); $("q").focus(); }
@@ -665,7 +668,7 @@ function renderTopics() {
   $("topics").innerHTML = Object.keys(TOPIC).filter(k => n.has(k)).map(k => `<button data-t="${k}" aria-pressed="${k === topicOnly}" title="Show only these"><i style="--c:${rgba(hsl(TOPIC[k].hue / 360, th.planetSL[0] * (TOPIC[k].sat ?? 1), th.planetSL[1]), 1)}"></i>${TOPIC[k].name}</button>`).join("");
 }
 $("topics").onclick = e => { const t = (e.target as HTMLElement).closest("[data-t]") as HTMLElement | null; if (t) { topicOnly = topicOnly === t.dataset.t ? "" : t.dataset.t!; renderTopics(); } };
-function setTheme(k: string) { if (!THEMES[k] || k === themeKey) return; if (!reduced && W) fade = { img: picture(), t: 1 }; themeKey = k; store.set("orrery.theme", k); clearTextures(); applyTheme(); syncLook(); if (view === "stats") statsTab.redraw(); backend.themeChanged?.(k); }
+function setTheme(k: string) { if (!THEMES[k] || k === themeKey) return; if (!reduced && W) fade = { img: picture(), t: 1 }; themeKey = k; store.set("orrery.theme", k); clearTextures(); applyTheme(); syncLook(); if (view === "stats") statsTab.redraw(); if (view === "mirror") mirrorTab.redraw(); backend.themeChanged?.(k); }
 function cycleTheme() { setTheme(THEME_ORDER[(THEME_ORDER.indexOf(themeKey) + 1) % THEME_ORDER.length]); }
 function setReduced(v: boolean, save = true) { reduced = v; if (save) store.set("orrery.motion", v ? "reduced" : "full"); syncLook(); }
 /** The Look section of the settings panel: theme swatches and the three switches. */
@@ -847,15 +850,18 @@ function toast(msg: string) { toastEl.textContent = msg; toastEl.classList.add("
 $("views").innerHTML = VIEWS.map(v => `<button data-v="${v.v}" title="${v.name} view (V)">${v.icon}<span>${v.name}</span></button>`).join("");
 $("views").onclick = e => { const t = (e.target as HTMLElement).closest("[data-v]") as HTMLElement | null; if (t) setView(t.dataset.v as View); };
 function setView(v: View) {
-  view = v; store.set("orrery.view", v); $("listview").hidden = v !== "list"; $("statview").hidden = v !== "stats"; document.documentElement.dataset.view = v;
+  view = v; store.set("orrery.view", v); $("listview").hidden = v !== "list"; $("statview").hidden = v !== "stats"; $("mirrorview").hidden = v !== "mirror"; document.documentElement.dataset.view = v;
   document.querySelectorAll<HTMLElement>("#views [data-v]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.v === v)));
+  if (isPage(v)) $("keys").hidden = true; // the guide is about the sky
   if (v === "stats") { statsTab.show(); return; }
+  if (v === "mirror") { mirrorTab.show(); return; }
   if (v === "list") { renderList(); $<HTMLInputElement>("lvq").focus(); return; }
   if (v !== flat) { flat = v; tiltUser = 0;
     flyTo(0, v === "timeline" ? -10 : 0, fitZoom(v)); }
 }
 const topicCol = (t: string) => { const k = TOPIC[t] ?? TOPIC.other; return rgba(hsl(k.hue / 360, th.planetSL[0] * (k.sat ?? 1), th.planetSL[1]), 1); };
 const statsTab = createStats($("statview"), backend, { name: t => TOPIC[t]?.name ?? t, color: topicCol }, id => { setView(flat); if (byId.has(id)) openNote(id); }, tipEl);
+const mirrorTab = createMirror($("mirrorview"), backend, { name: t => TOPIC[t]?.name ?? t, color: topicCol }, id => { setView(flat); if (byId.has(id)) openNote(id); }, tipEl);
 const cycleView = () => setView(VIEWS[(VIEWS.findIndex(x => x.v === view) + 1) % VIEWS.length].v);
 let lvFolder = "";
 function renderList() {

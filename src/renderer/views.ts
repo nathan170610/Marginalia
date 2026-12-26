@@ -1,8 +1,8 @@
 // Alternative layouts for the same bodies. Each runs once per vault change, never per frame.
-export type View = "orbit" | "neurons" | "constellation" | "timeline" | "list" | "stats";
+export type View = "orbit" | "neurons" | "constellation" | "timeline" | "list" | "stats" | "mirror";
 export const VIEWS: { v: View; icon: string; name: string }[] = [
   { v: "orbit", icon: "◎", name: "Orbit" }, { v: "neurons", icon: "❋", name: "Neurons" }, { v: "constellation", icon: "✦", name: "Constellation" },
-  { v: "timeline", icon: "⇢", name: "Timeline" }, { v: "list", icon: "☰", name: "List" }, { v: "stats", icon: "▥", name: "Stats" },
+  { v: "timeline", icon: "⇢", name: "Timeline" }, { v: "list", icon: "☰", name: "List" }, { v: "stats", icon: "▥", name: "Stats" }, { v: "mirror", icon: "◐", name: "Mirror" },
 ];
 interface N { id: string; folder: string; mtime: number; deg: number; title: string; orbit: string; summary: string }
 type P = Map<string, [number, number]>;

@@ -1,5 +1,7 @@
 export type { StatsView as StatsData, Pair as StatsPair, WordView as WordData } from "../core/stats";
 import type { StatsView, WordView } from "../core/stats";
+import type { MirrorView } from "../core/mirror";
+export type MirrorData = MirrorView & { range: number };
 export interface GNode { id: string; title: string; orbit: "core" | "planet" | "moon" | "asteroid"; tags: string[]; summary: string; folder: string; mtime: number; deg: number; /** planet type */ topic?: string; /** sections and lines */ parts?: { h: string; n: number }[]; /** the bigger note this one turns around */ parent?: string }
 export interface GEdge { source: string; target: string }
 export interface GraphData { nodes: GNode[]; edges: GEdge[]; unresolved: number }
@@ -11,7 +13,7 @@ export interface Hit { id: string; title: string; orbit: string; score: number; 
 
 export interface Backend {
   graph(): Promise<GraphData>; note(id: string): Promise<NoteData>; search(q: string): Promise<Hit[]>; remember(t: string, o?: object): Promise<{ id: string }>; write(id: string, body: string): Promise<unknown>;
-  create(id: string, body?: string): Promise<{ id: string }>; health(): Promise<Health>; /** absent where the host app owns the files */ parent?(id: string, parent: string): Promise<unknown>; stats?(days: number): Promise<StatsView>; word?(w: string): Promise<WordView>;
+  create(id: string, body?: string): Promise<{ id: string }>; health(): Promise<Health>; /** absent where the host app owns the files */ parent?(id: string, parent: string): Promise<unknown>; stats?(days: number): Promise<StatsView>; word?(w: string): Promise<WordView>; mirror?(days: number): Promise<MirrorView>;
   settings(): Promise<Settings>; setupClaude?(): Promise<{ file: string; changed: boolean; backup?: string }>;
   /** Set by the Obsidian plugin: Obsidian owns the vault, the theme setting and full editing. */
   embedded?: boolean; theme?: string; openExternal?(id: string): void; themeChanged?(k: string): void; hotkey?(e: KeyboardEvent): void;
@@ -63,6 +65,7 @@ export const backend: Backend = demo ? demoBackend(demo) : window.orrery ?? {
   settings: (): Promise<Settings> => j("/api/settings"),
   health: (): Promise<Health> => j("/api/health"),
   stats: (days: number): Promise<StatsView> => j("/api/stats?days=" + days),
+  mirror: (days: number): Promise<MirrorView> => j("/api/mirror?days=" + days),
   word: (w: string): Promise<WordView> => j("/api/word?w=" + encodeURIComponent(w)),
   parent: (id: string, parent: string) => j("/api/parent", { method: "POST", body: JSON.stringify({ id, parent }) }),
   create: (id: string, body = "") => j("/api/create", { method: "POST", body: JSON.stringify({ id, body }) }),

@@ -7,6 +7,8 @@ import { loadVault, touchUsage } from "./core/vault";
 import { reviewText } from "./core/consolidate";
 import { keepVersions } from "./core/history";
 import { changeText, refreshStats } from "./core/stats";
+import { labelBatch, saveLabels, TYPES } from "./core/mirror";
+import { TOPICS } from "./core/topics";
 import { fmtHits, fmtNote, recall, explore, editNote, rememberMany, type FactIn } from "./core/memory";
 
 const vault = resolveVault();
@@ -43,6 +45,11 @@ server.tool("review_memory", "Contradictions to ask about, and Inbox items to fi
 
 server.tool("how_i_changed", "How the user changed: subjects, words, and the notes about them, for the last N days against the N before.", { days: int(1, 3650).describe("default 30") },
   async ({ days }) => { keepVersions(vault); await refreshStats(vault, 600); return text(changeText(vault, days ?? 30)); });
+
+server.tool("mirror_label_batch", "The user's messages not yet sorted for the Mirror, a few at a time. Sort them, then mirror_save_labels. Never asks the user.", { limit: int(1, 60).describe("default 25") },
+  async ({ limit }) => text(labelBatch(vault, limit)));
+server.tool("mirror_save_labels", "Saves one type and one topic per message id. Each message once.", { labels: z.array(z.object({ id: z.string(), type: z.enum(TYPES), topic: z.enum(TOPICS) })).max(60) },
+  async ({ labels }) => { const r = saveLabels(vault, labels); return text(`saved ${r.saved}, skipped ${r.skipped}, ${r.left} left`); });
 
 const me = z.enum(["talk", "want", "work"]).optional();
 server.tool("remember", "Save facts, one sentence each. note or me applies to every plain string. Repeats are skipped.",

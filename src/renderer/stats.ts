@@ -7,32 +7,42 @@ const KIND: Record<string, [string, string]> = { build: ["Build something", "cre
 const METRIC = { messages: "Messages", words: "Words you typed", written: "Tokens Claude wrote", facts: "Facts saved" } as const;
 type Metric = keyof typeof METRIC;
 const RANGE: [number, string][] = [[7, "7 days"], [30, "30 days"], [365, "12 months"], [0, "Everything"]];
-const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"], LONG = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+export const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"], LONG = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 
-const full = (n: number) => n.toLocaleString("en-US"), short = (n: number) => n < 1e4 ? full(n) : n < 1e6 ? `${+(n / 1e3).toFixed(n < 1e5 ? 1 : 0)}K` : `${+(n / 1e6).toFixed(1)}M`;
-const s1 = (n: number, w: string) => `${full(n)} ${w}${n === 1 ? "" : "s"}`;
-const date = (d: string, o: Intl.DateTimeFormatOptions = { month: "short", day: "numeric" }) => new Date((d.length === 7 ? d + "-01" : d) + "T12:00:00").toLocaleDateString("en-GB", o);
-const month = (m: string) => date(m, { month: "short", year: "2-digit" });
+export const full = (n: number) => n.toLocaleString("en-US"), short = (n: number) => n < 1e4 ? full(n) : n < 1e6 ? `${+(n / 1e3).toFixed(n < 1e5 ? 1 : 0)}K` : `${+(n / 1e6).toFixed(1)}M`;
+export const s1 = (n: number, w: string) => `${full(n)} ${w}${n === 1 ? "" : "s"}`;
+export const date = (d: string, o: Intl.DateTimeFormatOptions = { month: "short", day: "numeric" }) => new Date((d.length === 7 ? d + "-01" : d) + "T12:00:00").toLocaleDateString("en-GB", o);
+export const month = (m: string) => date(m, { month: "short", year: "2-digit" });
 /** "2.1x more", "35% less", "same". Small numbers get the difference, not a percentage that means nothing. */
 function delta(p: StatsPair): { t: string; dir: number } | null {
   if (p.before === null) return null; const { now: a, before: b } = p; if (a === b) return { t: "same as before", dir: 0 }; if (!b) return { t: "none before", dir: 1 };
   if (Math.max(a, b) < 10) return { t: `${a > b ? "+" : "−"}${Math.abs(a - b)}`, dir: a > b ? 1 : -1 }; const r = a / b; if (Math.abs(r - 1) < 0.02) return { t: "about the same", dir: 0 }; return { t: r >= 2 ? `${r.toFixed(1)}× more` : `${Math.abs(Math.round((r - 1) * 100))}% ${r > 1 ? "more" : "less"}`, dir: r > 1 ? 1 : -1 };
 }
-const tip = (s: string) => ` tabindex="0" data-tip="${esc(s)}" aria-label="${esc(s)}"`;
-const table = (head: string[], rows: (string | number)[][]) => `<details class="snum"><summary>Numbers</summary><div class="sscroll"><table><thead><tr>${head.map(h => `<th>${esc(h)}</th>`).join("")}</tr></thead><tbody>${rows.map(r => `<tr>${r.map(c => `<td>${typeof c === "number" ? full(c) : esc(c)}</td>`).join("")}</tr>`).join("")}</tbody></table></div></details>`;
-const card = (title: string, what: string, body: string, wide = false, extra = "") => `<section class="scard${wide ? " wide" : ""}"><div class="shead"><h3>${title}</h3>${extra}</div><p class="swhat">${what}</p>${body}</section>`;
-const empty = (t: string) => `<p class="sempty">${t}</p>`;
+export const tip = (s: string) => ` tabindex="0" data-tip="${esc(s)}" aria-label="${esc(s)}"`;
+export const table = (head: string[], rows: (string | number)[][]) => `<details class="snum"><summary>Numbers</summary><div class="sscroll"><table><thead><tr>${head.map(h => `<th>${esc(h)}</th>`).join("")}</tr></thead><tbody>${rows.map(r => `<tr>${r.map(c => `<td>${typeof c === "number" ? full(c) : esc(c)}</td>`).join("")}</tr>`).join("")}</tbody></table></div></details>`;
+export const card = (title: string, what: string, body: string, wide = false, extra = "") => `<section class="scard${wide ? " wide" : ""}"><div class="shead"><h3>${title}</h3>${extra}</div><p class="swhat">${what}</p>${body}</section>`;
+export const empty = (t: string) => `<p class="sempty">${t}</p>`;
 
-function bars(rows: { label: string; dot?: string; now: number; before: number | null; tip: string }[]): string {
+export function bars(rows: { label: string; dot?: string; now: number; before: number | null; tip: string }[]): string {
   const max = Math.max(1, ...rows.flatMap(r => [r.now, r.before ?? 0]));
   return `<div class="sbars">${rows.map(r => `<div class="sbar"${tip(r.tip)}><span class="sl">${r.dot ? `<i style="--c:${r.dot}"></i>` : ""}${esc(r.label)}</span><span class="st"><b style="width:${r.now / max * 100}%"></b>${r.before === null ? "" : `<u style="left:${r.before / max * 100}%"></u>`}</span><span class="sv">${short(r.now)}</span></div>`).join("")}</div>`;
 }
 function nice(max: number): number { if (max <= 4) return 4; const p = 10 ** Math.floor(Math.log10(max)); return [1, 2, 4, 5, 10].map(k => k * p).find(k => k >= max)!; }
-function columns(vals: { key: string; v: number; tip: string; label: string }[]): string {
+export function columns(vals: { key: string; v: number; tip: string; label: string }[]): string {
   const top = nice(Math.max(...vals.map(v => v.v))), every = Math.ceil(vals.length / 8);
   return `<div class="scols"><div class="sgrid">${[1, 0.5, 0].map(k => `<span style="bottom:${k * 100}%">${short(top * k)}</span>`).join("")}</div><div class="scol">${vals.map((v, i) => `<div class="sc"${tip(v.tip)}><b style="height:${v.v / top * 100}%"></b>${(vals.length - 1 - i) % every === 0 ? `<em>${esc(v.label)}</em>` : ""}</div>`).join("")}</div></div>`;
 }
-const heat = (n: number, max: number) => `style="--h:${n ? Math.round(14 + 86 * Math.sqrt(n / max)) : 0}%"`;
+export const heat = (n: number, max: number) => `style="--h:${n ? Math.round(14 + 86 * Math.sqrt(n / max)) : 0}%"`;
+
+/** Exact values next to the pointer, or under the focused bar. Returns a way to hide them. */
+export function tipsFor(root: HTMLElement, tipEl: HTMLElement): () => void {
+  const hide = () => { tipEl.style.display = "none"; };
+  const say = (el: HTMLElement, x: number, y: number) => { tipEl.textContent = el.dataset.tip!; tipEl.style.display = "block"; const r = tipEl.getBoundingClientRect(); tipEl.style.left = Math.max(8, Math.min(x + 14, innerWidth - r.width - 8)) + "px"; tipEl.style.top = (y + 18 + r.height > innerHeight ? y - r.height - 10 : y + 18) + "px"; };
+  root.addEventListener("pointermove", e => { const el = (e.target as HTMLElement).closest<HTMLElement>("[data-tip]"); if (el) say(el, e.clientX, e.clientY); else hide(); });
+  root.addEventListener("pointerleave", hide); root.addEventListener("scroll", hide);
+  root.addEventListener("focusin", e => { const el = e.target as HTMLElement; if (el.dataset.tip && el.matches(":focus-visible")) { const r = el.getBoundingClientRect(); say(el, r.left, r.bottom - 12); } }); root.addEventListener("focusout", hide);
+  return hide;
+}
 
 /** Three to five plain sentences: only what the numbers really say. */
 function headline(d: StatsData, look: TopicLook): string[] {
@@ -88,11 +98,7 @@ export function createStats(root: HTMLElement, backend: Backend, look: TopicLook
     try { const d = await backend.stats!(range); if (t !== token) return; data = d; if (!word && d.words[0]) { try { word = await backend.word!(d.words[0].w); } catch { /* the box stays empty */ } if (t !== token) return; } draw(); } catch (e) { if (t === token) root.innerHTML = `<p class="sempty">The statistics could not be counted: ${esc((e as Error).message)}</p>`; } finally { if (t === token) root.classList.remove("wait"); }
   }
   async function lookUp(w: string) { if (!w.trim()) return; try { word = await backend.word!(w); } catch { word = null; } const box = root.querySelector(".sres"), i = root.querySelector<HTMLInputElement>(".sfind input"); if (box) box.innerHTML = wordCard(); if (i && word) i.value = word.w; box?.closest("section")?.scrollIntoView({ block: "nearest", behavior: "smooth" }); }
-  const hide = () => { tipEl.style.display = "none"; };
-  const say = (el: HTMLElement, x: number, y: number) => { tipEl.textContent = el.dataset.tip!; tipEl.style.display = "block"; const r = tipEl.getBoundingClientRect(); tipEl.style.left = Math.max(8, Math.min(x + 14, innerWidth - r.width - 8)) + "px"; tipEl.style.top = (y + 18 + r.height > innerHeight ? y - r.height - 10 : y + 18) + "px"; };
-  root.addEventListener("pointermove", e => { const el = (e.target as HTMLElement).closest<HTMLElement>("[data-tip]"); if (el) say(el, e.clientX, e.clientY); else hide(); });
-  root.addEventListener("pointerleave", hide); root.addEventListener("scroll", hide);
-  root.addEventListener("focusin", e => { const el = e.target as HTMLElement; if (el.dataset.tip && el.matches(":focus-visible")) { const r = el.getBoundingClientRect(); say(el, r.left, r.bottom - 12); } }); root.addEventListener("focusout", hide);
+  const hide = tipsFor(root, tipEl);
   root.addEventListener("submit", e => { e.preventDefault(); lookUp((e.target as HTMLFormElement).querySelector("input")!.value); });
   root.addEventListener("click", e => {
     const t = (e.target as HTMLElement).closest<HTMLElement>("[data-range],[data-metric],[data-open],[data-word],[data-w]"); if (!t) return; hide();
